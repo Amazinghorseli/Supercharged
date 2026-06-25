@@ -1,0 +1,25 @@
+# Supercharged Dev — 激进预设
+# 全部 skill + 最强压缩，火力全开
+
+name: aggressive
+description: "全部 13 个 skill + Headroom 压缩，适合追求极致效率的开发者"
+
+skills:
+  - brainstorming
+  - writing-plans
+  - subagent-driven-development
+  - executing-plans
+  - test-driven-development
+  - systematic-debugging
+  - verification-before-completion
+  - requesting-code-review
+  - receiving-code-review
+  - using-git-worktrees
+  - finishing-a-development-branch
+  - dispatching-parallel-agents
+  - writing-skills
+
+compress:
+  enabled: true
+  mode: aggressive
+  cache_backend: sqlite

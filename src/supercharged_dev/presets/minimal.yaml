@@ -1,0 +1,13 @@
+# Supercharged Dev — 最小预设
+# 仅核心 skill，最小侵入，适合快速开始
+
+name: minimal
+description: "仅核心 skill（3 个），最小侵入，适合快速开始"
+
+skills:
+  - brainstorming
+  - test-driven-development
+  - requesting-code-review
+
+compress:
+  enabled: false

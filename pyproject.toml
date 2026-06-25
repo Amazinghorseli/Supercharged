@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "supercharged-dev"
+version = "0.1.0"
+description = "Superpowers 方法论 × Headroom 压缩引擎 — 一键让 AI 编程更聪明更省钱"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Claudian"}
+]
+keywords = ["claude-code", "mcp", "superpowers", "headroom", "ai-coding", "tdd", "developer-tools"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+requires-python = ">=3.10"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13",
+    "mcp>=1.0",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+compress = ["headroom-ai>=0.1"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.5"]
+
+[project.scripts]
+supercharged = "supercharged_dev.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/claudian/supercharged-dev"
+Repository = "https://github.com/claudian/supercharged-dev"
+Issues = "https://github.com/claudian/supercharged-dev/issues"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
