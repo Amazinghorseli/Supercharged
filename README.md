@@ -10,7 +10,7 @@
 
 ---
 
-> **MCP server that makes your AI coding assistant think before it codes, test before it ships, and compress before it spends. 11 tools, one install.**
+> **Your AI coder burns $200/month on junk tokens. This MCP server makes it think first, test first, compress first. 11 tools, one install.**
 
 ---
 
