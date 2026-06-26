@@ -1,66 +1,166 @@
-"""Headroom 压缩集成工具
+"""Headroom 压缩集成 + 本地缓存 + 会话统计
 
-可选依赖：headroom-ai。未安装时提供降级压缩（基于简单规则）。
+可选依赖：headroom-ai。未安装时提供降级压缩。
 """
 
 from __future__ import annotations
 
 import json
 import re
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
 from typing import Any
 
 
+# ============================================================
+# 会话统计
+# ============================================================
+
+@dataclass
+class SessionStats:
+    """当前会话的压缩统计"""
+    total_original_tokens: int = 0
+    total_compressed_tokens: int = 0
+    total_requests: int = 0
+    cache_hits: int = 0
+    cache_misses: int = 0
+    engine: str = "fallback"
+    start_time: float = field(default_factory=time.time)
+
+    @property
+    def savings_pct(self) -> float:
+        if self.total_original_tokens == 0:
+            return 0.0
+        return (1 - self.total_compressed_tokens / self.total_original_tokens) * 100
+
+    @property
+    def elapsed_seconds(self) -> float:
+        return time.time() - self.start_time
+
+
+# 全局会话统计（单例）
+_session_stats = SessionStats()
+
+# 简单的内存 LRU 缓存（用于 retrieve）
+_cache: OrderedDict[str, str] = OrderedDict()
+MAX_CACHE_SIZE = 1000
+
+
+# ============================================================
+# 压缩核心
+# ============================================================
+
 def compress_content(content: str, content_type: str = "auto") -> dict[str, Any]:
-    """压缩内容，节省 Token 消耗
+    """压缩内容，节省 Token 消耗"""
+    original_tokens = _estimate_tokens(content)
 
-    Args:
-        content: 要压缩的内容
-        content_type: 内容类型 (auto | json | code | text)
-
-    Returns:
-        包含压缩结果和统计信息的字典
-    """
     # 尝试使用 Headroom
     try:
         from headroom import compress as hr_compress
         result = hr_compress(content, content_type=content_type)
+        compressed_tokens = _estimate_tokens(result)
+        _update_stats(original_tokens, compressed_tokens, engine="headroom")
+
+        # 缓存原文
+        cache_key = _make_cache_key(content)
+        _cache_put(cache_key, content)
+
         return {
             "compressed": result,
-            "original_tokens": _estimate_tokens(content),
-            "compressed_tokens": _estimate_tokens(result),
-            "savings_pct": _calc_savings(content, result),
+            "original_tokens": original_tokens,
+            "compressed_tokens": compressed_tokens,
+            "savings_pct": _calc_pct(original_tokens, compressed_tokens),
             "engine": "headroom",
+            "cache_key": cache_key,
         }
     except ImportError:
         pass
 
-    # 降级：基于简单规则的压缩
-    compressed, stats = _fallback_compress(content, content_type)
+    # 降级压缩
+    compressed, _ = _fallback_compress(content, content_type)
+    compressed_tokens = _estimate_tokens(compressed)
+    _update_stats(original_tokens, compressed_tokens, engine="fallback")
+
+    cache_key = _make_cache_key(content)
+    _cache_put(cache_key, content)
+
     return {
         "compressed": compressed,
-        "original_tokens": stats["original"],
-        "compressed_tokens": stats["compressed"],
-        "savings_pct": stats["savings"],
-        "engine": "fallback (install headroom-ai for better results)",
+        "original_tokens": original_tokens,
+        "compressed_tokens": compressed_tokens,
+        "savings_pct": _calc_pct(original_tokens, compressed_tokens),
+        "engine": "fallback (pip install supercharged-dev[compress] for Headroom)",
+        "cache_key": cache_key,
     }
 
 
-def _estimate_tokens(text: str) -> int:
-    """粗略估算 token 数（4 字符 ≈ 1 token）"""
-    return len(text) // 4
+def retrieve_original(cache_key: str, query: str | None = None) -> dict[str, Any]:
+    """从缓存取回压缩前的原文"""
+    if cache_key in _cache:
+        _session_stats.cache_hits += 1
+        return {"found": True, "content": _cache[cache_key]}
+    else:
+        _session_stats.cache_misses += 1
+        return {"found": False, "content": None, "hint": "缓存已过期或 key 不存在"}
 
 
-def _calc_savings(original: str, compressed: str) -> float:
-    """计算节省百分比"""
-    orig_tokens = _estimate_tokens(original)
-    comp_tokens = _estimate_tokens(compressed)
-    if orig_tokens == 0:
+def get_stats() -> dict[str, Any]:
+    """获取当前会话压缩统计"""
+    return {
+        "total_requests": _session_stats.total_requests,
+        "total_original_tokens": _session_stats.total_original_tokens,
+        "total_compressed_tokens": _session_stats.total_compressed_tokens,
+        "savings_pct": round(_session_stats.savings_pct, 1),
+        "cache_hits": _session_stats.cache_hits,
+        "cache_misses": _session_stats.cache_misses,
+        "cache_size": len(_cache),
+        "engine": _session_stats.engine,
+        "elapsed_seconds": round(_session_stats.elapsed_seconds, 1),
+    }
+
+
+# ============================================================
+# 内部辅助
+# ============================================================
+
+def _update_stats(orig: int, comp: int, engine: str = "fallback"):
+    _session_stats.total_original_tokens += orig
+    _session_stats.total_compressed_tokens += comp
+    _session_stats.total_requests += 1
+    if engine == "headroom":
+        _session_stats.engine = "headroom"
+
+
+def _make_cache_key(content: str) -> str:
+    """基于内容的简单哈希 key"""
+    import hashlib
+    return hashlib.sha256(content.encode()).hexdigest()[:16]
+
+
+def _cache_put(key: str, value: str):
+    if key in _cache:
+        _cache.move_to_end(key)
+    _cache[key] = value
+    while len(_cache) > MAX_CACHE_SIZE:
+        _cache.popitem(last=False)
+
+
+def _calc_pct(orig: int, comp: int) -> float:
+    if orig == 0:
         return 0.0
-    return (1 - comp_tokens / orig_tokens) * 100
+    return round((1 - comp / orig) * 100, 1)
+
+
+# ============================================================
+# Token 估算与降级压缩
+# ============================================================
+
+def _estimate_tokens(text: str) -> int:
+    return max(1, len(text) // 4)
 
 
 def _fallback_compress(content: str, content_type: str) -> tuple[str, dict]:
-    """降级压缩（基于简单规则）"""
     if content_type == "json" or (content_type == "auto" and _looks_like_json(content)):
         compressed = _compress_json(content)
     elif content_type == "code" or (content_type == "auto" and _looks_like_code(content)):
@@ -70,66 +170,47 @@ def _fallback_compress(content: str, content_type: str) -> tuple[str, dict]:
 
     orig = _estimate_tokens(content)
     comp = _estimate_tokens(compressed)
-    savings = (1 - comp / orig) * 100 if orig > 0 else 0
-
+    savings = _calc_pct(orig, comp)
     return compressed, {"original": orig, "compressed": comp, "savings": savings}
 
 
 def _looks_like_json(content: str) -> bool:
-    """检测是否为 JSON"""
-    stripped = content.strip()
-    return stripped.startswith("{") or stripped.startswith("[")
+    s = content.strip()
+    return s.startswith("{") or s.startswith("[")
 
 
 def _looks_like_code(content: str) -> bool:
-    """检测是否为代码"""
-    code_indicators = ["def ", "class ", "function ", "import ", "from ", "const ", "let ", "var "]
-    return any(ind in content[:500] for ind in code_indicators)
+    indicators = ["def ", "class ", "function ", "import ", "from ", "const ", "let ", "var "]
+    return any(i in content[:500] for i in indicators)
 
 
 def _compress_json(content: str) -> str:
-    """压缩 JSON：移除空格、缩短键名"""
     try:
         data = json.loads(content)
-        # 返回紧凑格式
         return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    except json.JSONDecodeError:
-        pass
-
-    # 如果解析失败，做简单压缩
-    content = re.sub(r'\s+', ' ', content)
-    return content.strip()
+    except (json.JSONDecodeError, TypeError):
+        return re.sub(r'\s+', ' ', content).strip()
 
 
 def _compress_code(content: str) -> str:
-    """压缩代码：移除注释、空行、多余空格"""
-    lines = content.split("\n")
-    result_lines = []
-
-    for line in lines:
-        stripped = line.strip()
-        # 跳过空行
-        if not stripped:
+    lines = []
+    for line in content.split("\n"):
+        s = line.strip()
+        if not s:
             continue
-        # 跳过纯注释行
-        if stripped.startswith("#") or stripped.startswith("//"):
+        if s.startswith("#") or s.startswith("//"):
             continue
-        result_lines.append(line)
-
-    return "\n".join(result_lines)
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def _compress_text(content: str) -> str:
-    """压缩文本：保留核心句子"""
-    # 简单策略：保留首段 + 每段首句
     paragraphs = content.split("\n\n")
     if len(paragraphs) <= 1:
         return content
-
-    compressed_parts = [paragraphs[0]]  # 保留第一段
-    for para in paragraphs[1:]:
-        sentences = re.split(r'(?<=[。.!?！？])\s*', para.strip())
+    parts = [paragraphs[0]]
+    for p in paragraphs[1:]:
+        sentences = re.split(r'(?<=[。.!?！？])\s*', p.strip())
         if sentences:
-            compressed_parts.append(sentences[0])  # 只保留首句
-
-    return "\n\n".join(compressed_parts)
+            parts.append(sentences[0])
+    return "\n\n".join(parts)

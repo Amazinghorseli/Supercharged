@@ -1,6 +1,6 @@
 # ⚡ Supercharged Dev
 
-> **Superpowers 方法论 × Headroom 压缩引擎 — 一键让 AI 编程更聪明更省钱**
+> **Superpowers 方法论 × Headroom 压缩引擎 — 让 AI 编程更聪明更省钱**
 
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://python.org)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -8,130 +8,117 @@
 
 ---
 
-## 这是什么？
+## 架构哲学
 
-`supercharged-dev` 是一个 CLI 工具 + MCP Server，把两个优秀的开源项目打包成**一键安装**的开发体验：
+```
+┌────────────────────────────────────────────┐
+│            supercharged-dev                 │
+│                                             │
+│  CLI (init)           MCP Server            │
+│  ─────────            ──────────            │
+│  Skill 文件分发        压缩 / 检索 / 统计     │
+│  (走文件系统)           (走 STDIO)           │
+│                                             │
+│  "每个工具做自己        "MCP 只做有实际       │
+│   擅长的事"             计算量的事"           │
+└────────────────────────────────────────────┘
+```
 
-| 项目 | 做什么 | 仓库 |
-|------|--------|------|
-| **Superpowers** | 13 个 AI 编程方法论 skill | [obra/superpowers](https://github.com/obra/superpowers) |
-| **Headroom** | Token 压缩引擎（节省 60-95%） | [chopratejas/headroom](https://github.com/chopratejas/headroom) |
+**设计原则**：MCP 工具不是 prompt 模板的包装器。每个 MCP 工具必须执行真实的计算/IO 操作。
 
-**安装后，你的 Claude Code 立即获得：**
-- ✅ 编码前先设计的 brainstorming 工作流
-- ✅ RED → GREEN → REFACTOR 的 TDD 铁律
-- ✅ 系统化调试（找到根因前禁止修复）
-- ✅ 自动代码审查（5 维度）
-- ✅ 可选：Headroom Token 压缩（省钱 60-95%）
+---
+
+## 两个组件，各司其职
+
+### 📦 CLI：Skill 文件分发
+
+```bash
+# 一键安装：把 Superpowers skill 文件写到项目的 .claude/skills/
+supercharged init --preset default
+
+# 完成后，Claude Code 可以直接读取这些 .md 文件
+# .claude/skills/brainstorming.md
+# .claude/skills/test-driven-development.md
+# ...
+```
+
+13 个 Superpowers 方法论 skill 以纯 Markdown 文件形式分发，不经过 MCP。AI 直接读文件获取行为指南。
+
+### 🔧 MCP Server：压缩工具（仅 3 个）
+
+| 工具 | 实际做什么 |
+|------|-----------|
+| `compress_content` | 调 Headroom（或降级算法）压缩内容，节省 50-92% Token |
+| `retrieve_original` | 从本地 LRU 缓存取回压缩前的原文 |
+| `compression_stats` | 返回实时压缩统计（请求数/节省比例/缓存命中率） |
+
+**不是** prompt 模板，**不是** 固定文本返回。每个工具都执行真实的计算。
 
 ---
 
 ## 快速开始
 
-### 安装
-
 ```bash
-# 基础安装（仅 Superpowers 工作流）
+# 1. 安装
 pip install supercharged-dev
 
-# 含压缩能力
-pip install supercharged-dev[compress]
-```
-
-### 一键初始化
-
-```bash
-# 推荐配置（9 个核心 skill）
-supercharged init
-
-# 最小配置（3 个核心 skill）
-supercharged init --preset minimal
-
-# 激进配置（全部 13 个 skill + 压缩）
+# 2. 安装 skills 到项目
+cd your-project
 supercharged init --preset aggressive
+
+# 3. 启动 MCP 压缩服务
+supercharged mcp serve
 ```
 
-### 启动 MCP Server
+### Claude Desktop 配置
 
 ```bash
-# 直接启动
-supercharged mcp serve
-
-# 查看 MCP 配置
+# 生成配置
 supercharged mcp config
 ```
 
-将输出的 JSON 添加到 Claude Desktop 配置文件的 `mcpServers` 字段。
+将输出 JSON 添加到 Claude Desktop 的 `mcpServers` 字段即可。
 
 ---
 
-## MCP 工具一览
+## Skills 一览
 
-| 工具 | 功能 |
-|------|------|
-| `brainstorm_design` | 苏格拉底式设计打磨 |
-| `decompose_task` | 设计 → 可执行子任务 |
-| `review_code_diff` | 5 维度代码审查 |
-| `debug_root_cause` | 四阶段系统化调试 |
-| `generate_test_skeleton` | TDD 测试框架生成 |
-| `get_skill` | 获取 skill 完整内容 |
-| `list_skills` | 列出所有 skills |
-| `get_preset_info` | 查看预设详情 |
-
----
-
-## Skills 库
-
-| # | Skill | 触发时机 |
-|---|-------|----------|
-| 1 | brainstorming | 任何创造性工作之前 |
-| 2 | writing-plans | 设计批准后 |
-| 3 | subagent-driven-development | 执行计划时 |
-| 4 | executing-plans | 批量执行任务 |
-| 5 | test-driven-development | 写生产代码之前 |
-| 6 | systematic-debugging | 遇到 bug 时 |
-| 7 | verification-before-completion | 声称修好之前 |
-| 8 | requesting-code-review | 任务完成后 |
-| 9 | receiving-code-review | 收到审查反馈时 |
-| 10 | using-git-worktrees | 写代码前 |
-| 11 | finishing-a-development-branch | 所有任务完成后 |
-| 12 | dispatching-parallel-agents | 多模块并行时 |
-| 13 | writing-skills | 扩展 skill 库时 |
-
----
+| # | Skill | 做什么 |
+|---|-------|--------|
+| 1 | brainstorming | 编码前苏格拉底式设计打磨 |
+| 2 | writing-plans | 设计 → 2-5 分钟可执行任务 |
+| 3 | subagent-driven-development | 子代理驱动 + 两阶段审查 |
+| 4 | executing-plans | 批量执行 + 人工检查点 |
+| 5 | test-driven-development | RED → GREEN → REFACTOR |
+| 6 | systematic-debugging | 四阶段根因分析 |
+| 7 | verification-before-completion | 修好之前先验证 |
+| 8 | requesting-code-review | 5 维度代码审查 |
+| 9 | receiving-code-review | 正确回应审查反馈 |
+| 10 | using-git-worktrees | 隔离工作环境 |
+| 11 | finishing-a-development-branch | 合并/PR 决策 |
+| 12 | dispatching-parallel-agents | 并行子代理 |
+| 13 | writing-skills | 创建新 skill 的最佳实践 |
 
 ## 预设配置
 
-| 预设 | Skills 数 | 压缩 | 适合 |
-|------|-----------|------|------|
-| `minimal` | 3 | 关闭 | 快速开始，最小侵入 |
-| `default` | 9 | 关闭 | 推荐，覆盖主要流程 |
-| `aggressive` | 13 | 启用 | 追求极致效率 |
+| 预设 | Skills | 压缩 | 适合 |
+|------|--------|------|------|
+| `minimal` | 3 | ❌ | 快速开始 |
+| `default` | 9 | ❌ | 推荐 |
+| `aggressive` | 13 | ✅ | 重度用户 |
 
 ---
 
-## 架构
+## 压缩效果
 
-```
-supercharged-dev CLI
-    │
-    ├── supercharged init      → 一键安装
-    ├── supercharged mcp serve  → MCP Server
-    ├── supercharged skills     → Skill 管理
-    ├── supercharged config     → 配置管理
-    └── supercharged compress   → 压缩工具
-```
+| 场景 | 节省 |
+|------|------|
+| 代码搜索（100 条结果） | 92% |
+| JSON MCP 工具输出 | 70-86% |
+| 服务器日志 | 90%+ |
+| Agent 会话（10 次调用） | 85% |
 
----
-
-## 贡献
-
-欢迎贡献！请确保：
-
-1. PR 解决的是一个真实问题
-2. 新建 skill 使用 `writing-skills` 开发
-3. 修改现有 skill 需要 before/after eval 证据
-4. 不添加第三方依赖（除了已有的可选依赖）
+安装 Headroom 获得完整效果：`pip install supercharged-dev[compress]`
 
 ---
 
@@ -139,8 +126,6 @@ supercharged-dev CLI
 
 - [Superpowers](https://github.com/obra/superpowers) — Jesse Vincent / Prime Radiant
 - [Headroom](https://github.com/chopratejas/headroom) — Tejas Chopra
-
----
 
 ## License
 
