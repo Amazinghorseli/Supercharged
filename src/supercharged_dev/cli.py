@@ -28,7 +28,7 @@ from .config import (
 
 app = typer.Typer(
     name="supercharged",
-    help="Superpowers 方法论 × Headroom 压缩 — Skill 分发 + MCP 压缩工具",
+    help="Superpowers 方法论 × Headroom 压缩 — 11 个 MCP 工具 + 文件分发",
     add_completion=False,
 )
 console = Console()
